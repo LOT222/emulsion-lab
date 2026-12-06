@@ -28,7 +28,7 @@ async def main():
         print('dump1',await dump(pg))
         # submit
         await pg.click('nav button[data-t="4"]'); await pg.wait_for_timeout(500)
-        await pg.click('#btnSubmit'); await pg.wait_for_timeout(2500); print('mid:',(await pg.inner_text('#subStep'))[:120]); await pg.wait_for_timeout(26000)
+        await pg.click('#btnSubmit'); await pg.wait_for_timeout(2500); print('mid:',(await pg.evaluate("($('#subStep')||{}).textContent||'(done)'"))[:120]); await pg.wait_for_timeout(26000)
         print('submit modal:',(await pg.inner_text('#modalBody'))[:400])
         await pg.screenshot(path='/tmp/dep_sub.png')
         print('dump2',await dump(pg))
