@@ -4134,6 +4134,13 @@ hud();
 .gate .gFoot{color:rgba(233,238,240,.75)}.gate .gFoot span{color:rgba(233,238,240,.5)}
 .gate .gBack{color:rgba(127,210,198,.85);border-color:rgba(127,210,198,.3);background:rgba(5,8,9,.4)}
 .gate .gBack:hover{color:#e9eef0;border-color:rgba(127,210,198,.6)}
+.gate #gForm:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0 18px 18px;margin:0;box-sizing:border-box;width:100%}
+.gate #gForm input{min-width:0;width:100%;box-sizing:border-box;font-family:inherit;font-size:16px;letter-spacing:0;border:1px solid #c7ddd9;background:#fafdfc;border-radius:9px;padding:10px 12px}
+.gate #gForm input:focus{outline:2px solid #5fc2b4;border-color:transparent}
+.gate #gForm .btn{white-space:nowrap;background:linear-gradient(135deg,#1f6f66,#2f9f90);border:0}
+.gate #gForm #gErr{grid-column:1/-1}
+.gate #gForm #gErr:empty{display:none}
+@media(max-width:700px){.gate #gForm{padding:0 14px 14px}}
 @media(max-width:700px){.gate:not(.intro) .gateIn{padding-top:64px!important}}
 
 .invRun{animation:invRot 1.1s ease-in-out infinite}@keyframes invRot{0%,15%{transform:rotate(0)}50%,65%{transform:rotate(180deg)}100%{transform:rotate(360deg)}}
