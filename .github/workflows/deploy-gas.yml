@@ -18,23 +18,22 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: ตรวจว่าตั้ง secrets ครบหรือยัง
         id: chk
         env:
           A: ${{ secrets.CLASPRC_JSON }}
           B: ${{ secrets.SCRIPT_ID }}
-          C: ${{ secrets.DEPLOYMENT_ID }}
         run: |
-          if [ -z "$A" ] || [ -z "$B" ] || [ -z "$C" ]; then
-            echo "::warning::ยังตั้ง secrets ไม่ครบ (CLASPRC_JSON, SCRIPT_ID, DEPLOYMENT_ID) จึงข้ามการ deploy Apps Script"
+          if [ -z "$A" ] || [ -z "$B" ]; then
+            echo "::warning::ยังตั้ง secrets ไม่ครบ (CLASPRC_JSON, SCRIPT_ID) จึงข้ามการ deploy Apps Script"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.chk.outputs.ok == 'true'
         with:
           node-version: 20
@@ -48,7 +47,13 @@ jobs:
           DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
         run: |
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
-          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          # รหัส deployment: ใช้ตัวเดียวกับ URL ใน index.html (ตัวที่นิสิตใช้อยู่) ถ้าไม่มีจึงใช้ secret
+          DEP=$(grep -oE 'name="emlab-api" content="https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec' ../index.html | head -1 | sed -E 's#.*/s/([A-Za-z0-9_-]+)/exec#\1#')
+          if [ -z "$DEP" ]; then DEP=$(printf '%s' "$DEPLOYMENT_ID" | tr -d '[:space:]' | sed -E 's#.*/s/([A-Za-z0-9_-]+)(/exec)?.*#\1#'); fi
+          if [ -z "$DEP" ]; then echo "::error::ไม่พบรหัส deployment (ตรวจ URL ใน index.html)"; exit 1; fi
+          echo "deployment: ${DEP:0:12}…"
+          SID=$(printf '%s' "$SCRIPT_ID" | tr -d '[:space:]')
+          printf '{"scriptId":"%s","rootDir":"."}' "$SID" > .clasp.json
           npx -y @google/clasp@2.4.2 push --force
-          npx -y @google/clasp@2.4.2 deploy --deploymentId "$DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7}"
+          npx -y @google/clasp@2.4.2 deploy --deploymentId "$DEP" --description "auto ${GITHUB_SHA::7}"
           rm -f ~/.clasprc.json .clasp.json

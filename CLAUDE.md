@@ -8,7 +8,7 @@ Owner: ภก.นที อิ่มใจจิตร์ — converse in Thai. 
   - Deploy-mode code: search `DEPLOY MODE: Google Apps Script backend` (api(), gasDb() shim mapping the old claude.ai db API, submitReport(), renderStudentsAdmin()).
 - `apps-script/Code.gs` — backend. Students in Script Properties (`stu_<sid>`), workspaces as Drive files, submissions → Drive queue files → `flush()` (1-min trigger, and on teacher `tSubs`) writes Sheets in batch. Hot student paths must NOT touch SpreadsheetApp (load test showed Sheets is the bottleneck).
 - `apps-script/appsscript.json` — manifest pushed by clasp (webapp: USER_DEPLOYING / ANYONE_ANONYMOUS).
-- `.github/workflows/deploy-gas.yml` — on push to `main` touching `apps-script/**`: clasp@2.4.2 push + deploy to secret `DEPLOYMENT_ID` (same URL).
+- `.github/workflows/deploy-gas.yml` — on push to `main` touching `apps-script/**`: clasp@2.4.2 push + deploy to the deployment id parsed from the emlab-api URL in index.html (secret DEPLOYMENT_ID only as fallback).
 - GitHub Pages serves `main` root.
 
 ## Workflow rules (proposed to owner 2026-12-06; default until they choose otherwise)
