@@ -164,39 +164,53 @@ const API = {
   },
   tPurgeTest: function (r) { // ลบข้อมูลทดสอบ (รหัสขึ้นต้นด้วย TEST-)
     auth_(r, 't');
-    const isTest = function (x) { return String(x).indexOf('TEST-') === 0; };
-    // 1) ไฟล์ทดสอบทั้งหมดในโฟลเดอร์ของระบบ (ค้นครั้งเดียว ไม่ไล่ทีละโฟลเดอร์)
-    const ours = {}; ['workspaces', 'submissions', 'reports', 'queue'].forEach(function (k) { ours[folder_(k).getId()] = 1; });
-    const rep = folder_('reports'), sf = rep.getFolders(); while (sf.hasNext()) ours[sf.next().getId()] = 1;
-    let files = 0;
-    const it = DriveApp.searchFiles('title contains "TEST-" and trashed = false');
+    return purge_(function (sid) { return String(sid).indexOf('TEST-') === 0; }, 'TEST-', true);
+  },
+  tDeleteStudent: function (r) { // ลบนิสิต 1 คนและข้อมูลทั้งหมด (บัญชี งานค้าง รายงาน PDF แถวใน Sheet)
+    auth_(r, 't'); const sid = cleanSid_(r.sid);
+    if (!sid) throw new Error('E:bad_sid');
+    CacheService.getScriptCache().remove('ws_' + sid);
+    return purge_(function (x) { return String(x) === sid; }, sid + '_', false, sid);
+  }
+};
+
+
+/* ลบข้อมูลของนิสิตที่ตรงเงื่อนไข: ไฟล์ใน Drive (ชื่อขึ้นต้น prefix) บัญชีใน Properties แถวใน Sheet และ index.json */
+function purge_(isMatch, prefix, dropTestFolder, exactSid) {
+  const ours = {}; ['workspaces', 'submissions', 'reports', 'queue'].forEach(function (k) { ours[folder_(k).getId()] = 1; });
+  const rep = folder_('reports'), sf = rep.getFolders(); while (sf.hasNext()) ours[sf.next().getId()] = 1;
+  let files = 0;
+  const names = [prefix]; if (exactSid) names.push(exactSid + '.ws');
+  names.forEach(function (nm) {
+    const it = DriveApp.searchFiles('title contains "' + nm.replace(/"/g, '') + '" and trashed = false');
     while (it.hasNext()) {
-      const f = it.next(), ps = f.getParents(); let mine = false;
+      const f = it.next(), fn = f.getName();
+      const hit = fn.indexOf(prefix) === 0 || fn === nm || (fn.indexOf('q_') === 0 && fn.indexOf('_' + (exactSid ? exactSid + '_' : 'TEST-')) > 0);
+      if (!hit) continue;
+      const ps = f.getParents(); let mine = false;
       while (ps.hasNext()) if (ours[ps.next().getId()]) mine = true;
       if (mine) { f.setTrashed(true); files++; }
     }
-    const tf = rep.getFoldersByName('กลุ่ม TEST'); while (tf.hasNext()) tf.next().setTrashed(true);
-    // 2) บัญชีนิสิตทดสอบ
-    let n = 0;
-    const P = PropertiesService.getScriptProperties(), all = P.getProperties();
-    Object.keys(all).forEach(function (k) { if (k.indexOf('stu_TEST-') === 0) { P.deleteProperty(k); n++; } });
-    // 3) แถวใน Sheet และสรุปห้องอาจารย์
-    withLock_(function () {
-      const ix = indexLoad_(); Object.keys(ix).forEach(function (k) { if (isTest(k)) delete ix[k]; }); indexSave_(ix);
-      [['Submissions', 1], ['Scores', 1]].forEach(function (x) {
-        const sh = sheet_(x[0]), last = sh.getLastRow(); if (last < 2) return;
-        const w = sh.getLastColumn(), v = sh.getRange(2, 1, last - 1, w).getValues();
-        const keep = v.filter(function (row) { return !isTest(row[x[1]]); });
-        if (keep.length === v.length) return;
-        n += v.length - keep.length;
-        if (keep.length) sh.getRange(2, 1, keep.length, w).setValues(keep);
-        sh.deleteRows(2 + keep.length, v.length - keep.length);
-      });
-      syncStudents_();
+  });
+  if (dropTestFolder) { const tf = rep.getFoldersByName('กลุ่ม TEST'); while (tf.hasNext()) tf.next().setTrashed(true); }
+  let n = 0;
+  const P = PropertiesService.getScriptProperties(), all = P.getProperties();
+  Object.keys(all).forEach(function (k) { if (k.indexOf('stu_') === 0 && isMatch(k.slice(4))) { P.deleteProperty(k); n++; } });
+  withLock_(function () {
+    const ix = indexLoad_(); Object.keys(ix).forEach(function (k) { if (isMatch(k)) delete ix[k]; }); indexSave_(ix);
+    [['Submissions', 1], ['Scores', 1]].forEach(function (x) {
+      const sh = sheet_(x[0]), last = sh.getLastRow(); if (last < 2) return;
+      const w = sh.getLastColumn(), v = sh.getRange(2, 1, last - 1, w).getValues();
+      const keep = v.filter(function (row) { return !isMatch(row[x[1]]); });
+      if (keep.length === v.length) return;
+      n += v.length - keep.length;
+      if (keep.length) sh.getRange(2, 1, keep.length, w).setValues(keep);
+      sh.deleteRows(2 + keep.length, v.length - keep.length);
     });
-    return { removedRows: n, removedFiles: files };
-  }
-};
+    syncStudents_();
+  });
+  return { removedRows: n, removedFiles: files };
+}
 
 /* ---------------- flush: นำคิวลง Google Sheet เป็นชุด (ตัวตั้งเวลา + เมื่ออาจารย์เปิดห้อง) ---------------- */
 function flush() {
