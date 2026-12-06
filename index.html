@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="emlab-api" content="https://script.google.com/macros/s/AKfycbzNy2poeBOLcmoSDBdCiAEQIwCFq9sRzXi970bd46U5yQEgKS7z1ESxArCZaTR2meli/exec">
+<meta name="emlab-api" content="">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Virtual Lab: การเตรียมยาอิมัลชัน</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2939,7 +2939,7 @@ function bindGate(){
       if(!/^[A-Za-z0-9-]{3,20}$/.test(sid)){er.innerHTML='<div class="note b">กรอกรหัสนิสิต</div>';return}
       if(!/^\d{4,6}$/.test(pin)){er.innerHTML='<div class="note b">PIN ต้องเป็นตัวเลข 4–6 หลัก</div>';return}
       bt.disabled=true;bt.textContent='กำลังตรวจสอบ…';er.innerHTML='';
-      try{const j=await api('login',{sid,pin,name,group},{tries:3,quiet:true});GTOK.s=j.token;
+      try{const j=await api('login',{sid,pin,name,group},{tries:6,quiet:true});GTOK.s=j.token;
         STU={name:j.name,sid:j.sid,group:j.group||''};try{localStorage.setItem('emlab_stu',JSON.stringify(STU));localStorage.setItem('emlab_stu_last',JSON.stringify(STU))}catch(x){}
         $('#sPin').value='';logLogin('student',STU);setRole('student');await cloudPull();cloudPush(true);
         toast(j.isNew?`ลงทะเบียนเรียบร้อย ยินดีต้อนรับ ${j.name} · จำ PIN ไว้ใช้ครั้งต่อไป`:`ยินดีต้อนรับกลับ ${j.name}`)}
