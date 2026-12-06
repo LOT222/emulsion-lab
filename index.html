@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="emlab-api" content="">
+<meta name="emlab-api" content="https://script.google.com/macros/s/AKfycbzNy2poeBOLcmoSDBdCiAEQIwCFq9sRzXi970bd46U5yQEgKS7z1ESxArCZaTR2meli/exec">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Virtual Lab: การเตรียมยาอิมัลชัน</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1151,7 +1151,9 @@ let cloudT=null;function cloudSoon(){if(ROLE!=='student'||!STU)return;if(EMLAB_A
 async function uidGet(){if(Store._uid)return Store._uid;try{Store._uid=await Promise.resolve(Store.user.id())}catch(e){Store._uid=null}return Store._uid}
 async function cloudPush(login){
   try{await Store.ready; if(Store.mode!=='db'||!Store.user||!STU)return; if(EMLAB_API&&GSYNC.pulled!==STU.sid)return; const uid=await uidGet(); if(!uid)return;
-    const ws=wsLoad(), js=JSON.stringify(ws); if(js.length<(EMLAB_API?5e6:450000)) await Store.db.collection('data/users/'+uid).doc('ws_'+safeKey(STU.sid)).set({json:js,t:ws.t||Date.now()});
+    const ws=wsLoad(), js=JSON.stringify(ws);
+    if(EMLAB_API){const h=hashStr(JSON.stringify(ws.cases||{})+'|'+(ws.cur||''));if(!login&&h===GSYNC.lastH)return;GSYNC.lastH=h} // ไม่มีอะไรเปลี่ยน ไม่ต้องส่ง
+    if(js.length<(EMLAB_API?5e6:450000)) await Store.db.collection('data/users/'+uid).doc('ws_'+safeKey(STU.sid)).set({json:js,t:ws.t||Date.now()});
   }catch(e){}
 }
 /* ---- formal report document ---- */
