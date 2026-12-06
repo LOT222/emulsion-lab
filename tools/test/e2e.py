@@ -1,0 +1,61 @@
+import asyncio,json
+from playwright.async_api import async_playwright
+URL='file:///tmp/emlab_test.html'
+async def weigh(pg,rid,unit,val,dest):
+    await pg.click(f'.bottle[data-r="{rid}"]'); await pg.wait_for_timeout(120)
+    await pg.click(f'#wUnitBox label:has(input[value="{unit}"])')
+    if val=='qs': await pg.click('#wQs')
+    else: await pg.fill('#wAmt',str(val))
+    await pg.click(f'#wDest label:has(input[value="{dest}"])'); await pg.click('#btnWeigh'); await pg.wait_for_timeout(1100)
+async def dump(pg): return await pg.evaluate("fetch('http://localhost:8788/',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'_dump'})}).then(r=>r.json())")
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch()
+        c1=await b.new_context(viewport={'width':1400,'height':1000}); pg=await c1.new_page(); errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
+        await pg.goto(URL); await pg.wait_for_timeout(500)
+        await pg.evaluate("INTRO_DONE||$('#iEnter').click()"); await pg.click('#gStudent')
+        await pg.fill('#sSid','65000001'); await pg.fill('#sPin','1234'); await pg.click('#sForm button[type=submit]'); await pg.wait_for_timeout(800)
+        print('no-name err:',await pg.inner_text('#sErr'))
+        await pg.fill('#sName','สมชาย ทดสอบ'); await pg.fill('#sGroup','1'); await pg.click('#sForm button[type=submit]'); await pg.wait_for_timeout(1500)
+        print('role',await pg.evaluate('ROLE'), 'STU',await pg.evaluate('JSON.stringify(STU)'))
+        await pg.click('.scen[data-s="b:x5a"]'); await pg.wait_for_timeout(300); await pg.click('nav button[data-t="1"]')
+        await pg.check('input[name=ttype][value=OW]')
+        await weigh(pg,'lp','g',15,'oilB'); await weigh(pg,'span80','g',1.402,'oilB'); await weigh(pg,'tween80','g',1.598,'waterB'); await weigh(pg,'water','g','qs','waterB')
+        await pg.evaluate("P=newP();P.method='beaker';P.mixer='hand';P.time=5;P.tOil=72;P.tWater=75;P.cooling='stir';pack();show(3)"); await pg.wait_for_timeout(800)
+        await pg.click('[data-run="stab"]'); await pg.wait_for_timeout(2800)
+        await pg.evaluate("cloudPush(true)"); await pg.wait_for_timeout(1500)
+        print('badge',await pg.inner_text('#syncBadge'))
+        print('dump1',await dump(pg))
+        # submit
+        await pg.click('nav button[data-t="4"]'); await pg.wait_for_timeout(500)
+        await pg.click('#btnSubmit'); await pg.wait_for_timeout(2500); print('mid:',(await pg.inner_text('#subStep'))[:120]); await pg.wait_for_timeout(26000)
+        print('submit modal:',(await pg.inner_text('#modalBody'))[:400])
+        await pg.screenshot(path='/tmp/dep_sub.png')
+        print('dump2',await dump(pg))
+        # other device: login again
+        c2=await b.new_context(viewport={'width':1400,'height':1000}); pg2=await c2.new_page(); pg2.on('pageerror',lambda e:errs.append('p2 '+str(e)))
+        await pg2.goto(URL); await pg2.wait_for_timeout(500); await pg2.evaluate("INTRO_DONE||$('#iEnter').click()"); await pg2.click('#gStudent')
+        await pg2.fill('#sSid','65000001'); await pg2.fill('#sPin','9999'); await pg2.click('#sForm button[type=submit]'); await pg2.wait_for_timeout(800)
+        print('wrong pin:',await pg2.inner_text('#sErr'))
+        await pg2.fill('#sPin','1234'); await pg2.click('#sForm button[type=submit]'); await pg2.wait_for_timeout(2500)
+        print('restored cases:',await pg2.evaluate("Object.keys(wsLoad().cases)"), 'batches', await pg2.evaluate("(wsLoad().cases['b:x5a']||{}).L?.batches?.length"))
+        # teacher
+        c3=await b.new_context(viewport={'width':1400,'height':1000}); pg3=await c3.new_page(); pg3.on('pageerror',lambda e:errs.append('p3 '+str(e)))
+        await pg3.goto(URL); await pg3.wait_for_timeout(500); await pg3.evaluate("INTRO_DONE||$('#iEnter').click()"); await pg3.click('#gTeacher'); await pg3.wait_for_timeout(200)
+        await pg3.fill('#gPw','0000'); await pg3.click('#gGo'); await pg3.wait_for_timeout(800); print('t wrong:',await pg3.inner_text('#gErr'))
+        await pg3.fill('#gPw','1234'); await pg3.click('#gGo'); await pg3.wait_for_timeout(2500)
+        print('teacher role',await pg3.evaluate('ROLE'),'modal',(await pg3.inner_text('#modalBody'))[:60])
+        await pg3.evaluate("closeModal()")
+        await pg3.fill('#pw1','abcd5678') if False else None
+        await pg3.wait_for_timeout(2500)
+        print('table:',(await pg3.inner_text('#slTable'))[:400])
+        await pg3.screenshot(path='/tmp/dep_t.png',full_page=False)
+        b2=await pg3.query_selector('[data-repall]')
+        if b2: await b2.click(); await pg3.wait_for_timeout(2500); print('rep view:',(await pg3.inner_text('#modalBody'))[:200])
+        await pg3.evaluate("closeModal()")
+        await pg3.click('#stuAdm summary'); await pg3.wait_for_timeout(1500); print('students:',(await pg3.inner_text('#stuAdmB'))[:200])
+        # teacher writes setting -> cfg
+        await pg3.evaluate("Store.db.doc('settings/main').set({showBuiltin:true,notice:'ประกาศทดสอบ'})"); await pg3.wait_for_timeout(1000)
+        print('dump3',await dump(pg3))
+        print('errs',errs); await b.close()
+asyncio.run(main())

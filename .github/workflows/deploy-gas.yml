@@ -1,0 +1,54 @@
+name: Deploy Apps Script
+
+# อัปโหลด apps-script/ ขึ้น Google Apps Script และ Deploy ทับ URL เดิม
+# ทำงานเมื่อมีการแก้ไฟล์ใน apps-script/ บน branch main หรือกดรันเองที่แท็บ Actions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '.github/workflows/deploy-gas.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: gas-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ตรวจว่าตั้ง secrets ครบหรือยัง
+        id: chk
+        env:
+          A: ${{ secrets.CLASPRC_JSON }}
+          B: ${{ secrets.SCRIPT_ID }}
+          C: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          if [ -z "$A" ] || [ -z "$B" ] || [ -z "$C" ]; then
+            echo "::warning::ยังตั้ง secrets ไม่ครบ (CLASPRC_JSON, SCRIPT_ID, DEPLOYMENT_ID) จึงข้ามการ deploy Apps Script"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.ok == 'true'
+        with:
+          node-version: 20
+
+      - name: อัปโหลดโค้ดและ Deploy (URL เดิม)
+        if: steps.chk.outputs.ok == 'true'
+        working-directory: apps-script
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          npx -y @google/clasp@2.4.2 push --force
+          npx -y @google/clasp@2.4.2 deploy --deploymentId "$DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7}"
+          rm -f ~/.clasprc.json .clasp.json

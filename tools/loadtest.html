@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ทดสอบรับโหลด · Emulsion Virtual Lab</title>
+<style>
+body{font-family:system-ui,"IBM Plex Sans Thai",sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#1d2b28;background:#f5f7f6}
+h1{font-size:22px}label{display:block;margin:10px 0 4px;font-weight:600}input{width:100%;padding:9px;border:1px solid #bcc8c4;border-radius:8px;font-size:15px;box-sizing:border-box}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}button{margin-top:14px;padding:11px 18px;border:0;border-radius:8px;background:#1f6f66;color:#fff;font-size:15px;cursor:pointer}
+button.ghost{background:#fff;color:#1f6f66;border:1px solid #1f6f66}button:disabled{opacity:.5}
+.card{background:#fff;border:1px solid #d8e2df;border-radius:10px;padding:14px 16px;margin-top:16px}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e3eae7;padding:6px;text-align:left;font-size:14px}.num{text-align:right;font-family:ui-monospace,monospace}
+.note{background:#fff6dd;border-left:4px solid #d1a12a;padding:8px 12px;border-radius:6px;font-size:14px}
+#log{font:12px ui-monospace,monospace;max-height:240px;overflow:auto;white-space:pre-wrap;background:#0f1c1a;color:#cfe7e2;padding:10px;border-radius:8px}
+</style></head><body>
+<h1>ทดสอบรับโหลด (จำลองนิสิตพร้อมกัน)</h1>
+<div class="note">ใช้ทดสอบหลัง deploy ก่อนใช้สอนจริง นิสิตจำลองใช้รหัส <b>TEST-001</b>, <b>TEST-002</b>, … ทดสอบเสร็จกด "ลบข้อมูลทดสอบ" เพื่อลบแถวและไฟล์ทดสอบออกจาก Sheet และ Drive</div>
+<div class="card">
+<label>URL ของ Apps Script web app (ลงท้าย /exec)</label><input id="url" placeholder="https://script.google.com/macros/s/…/exec">
+<div class="row">
+ <div><label>จำนวนนิสิตจำลอง</label><input id="n" type="number" value="100" min="1" max="200"></div>
+ <div><label>ทยอยเริ่มภายใน (วินาที)</label><input id="spread" type="number" value="60"></div>
+ <div><label>ขนาด PDF จำลอง (KB)</label><input id="pdfkb" type="number" value="1000"></div>
+</div>
+<div class="row">
+ <div><label>บันทึกงานคนละ (ครั้ง)</label><input id="saves" type="number" value="3"></div>
+ <div><label>ขนาดงานที่บันทึก (KB)</label><input id="wskb" type="number" value="40"></div>
+ <div><label>รหัสผ่านอาจารย์ (สำหรับลบข้อมูลทดสอบ)</label><input id="pw" type="password"></div>
+</div>
+<button id="go">เริ่มทดสอบ</button> <button id="purge" class="ghost">ลบข้อมูลทดสอบ</button>
+</div>
+<div class="card"><h3 style="margin-top:0">ผล</h3><table id="res"></table><p id="sum"></p><div id="log"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const st={};const lat={};const log=t=>{const e=$('#log');e.textContent+=t+'\n';e.scrollTop=e.scrollHeight};
+function rec(a,ok,ms,tries){const o=st[a]||(st[a]={ok:0,fail:0,retry:0});ok?o.ok++:o.fail++;o.retry+=tries-1;(lat[a]||(lat[a]=[])).push(ms);draw()}
+const pct=(a,p)=>{if(!a||!a.length)return '–';const s=[...a].sort((x,y)=>x-y);return (s[Math.min(s.length-1,Math.floor(p*s.length))]/1000).toFixed(1)+' s'};
+function draw(){$('#res').innerHTML='<tr><th>คำสั่ง</th><th class="num">สำเร็จ</th><th class="num">ล้มเหลว</th><th class="num">ลองซ้ำ</th><th class="num">เวลากลาง</th><th class="num">เวลา 95%</th></tr>'+Object.keys(st).map(a=>`<tr><td>${a}</td><td class="num">${st[a].ok}</td><td class="num">${st[a].fail}</td><td class="num">${st[a].retry}</td><td class="num">${pct(lat[a],.5)}</td><td class="num">${pct(lat[a],.95)}</td></tr>`).join('')}
+async function api(url,action,data,tries){const t0=performance.now();let last='network',k=0;
+  for(k=0;k<tries;k++){try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...data,action})});const j=await r.json();if(j.ok){rec(action,true,performance.now()-t0,k+1);return j}last=j.error;if(!['busy','server_error','retry'].includes(last))break}catch(e){last='network'}
+    await new Promise(r=>setTimeout(r,Math.min(30000,1500*Math.pow(1.8,k))*(0.6+Math.random()*0.8)))}
+  rec(action,false,performance.now()-t0,k+1);throw new Error(last)}
+const rnd=n=>{const a=new Uint8Array(n);for(let i=0;i<n;i+=65536)crypto.getRandomValues(a.subarray(i,Math.min(n,i+65536)));let s='';for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)};
+async function student(url,i,o){const sid='TEST-'+String(i).padStart(3,'0');
+  await new Promise(r=>setTimeout(r,Math.random()*o.spread*1000));
+  try{const j=await api(url,'login',{sid,pin:'1234',name:'นิสิตทดสอบ '+i,group:'TEST'},4);
+    for(let s=0;s<o.saves;s++){await api(url,'saveWs',{token:j.token,ws:rnd(o.wskb*768),t:Date.now()},5);await new Promise(r=>setTimeout(r,2000+Math.random()*4000))}
+    const sb=await api(url,'submit',{token:j.token,sub:{v:1,cases:[{k:'b:x5a',title:'ทดสอบโหลด',batches:1,tested:1,score:50,tr:'A',sA:50,sB:40}]},full:'EMS0.test'},8);
+    await new Promise(r=>setTimeout(r,Math.random()*20000));
+    await api(url,'submitPdf',{token:j.token,ver:sb.ver,pdf:o.pdf},10);
+    log(sid+' ✓')}catch(e){log(sid+' ✗ '+e.message)}}
+$('#go').onclick=async()=>{const url=$('#url').value.trim();if(!/^https?:\/\//.test(url)){alert('ใส่ URL');return}
+  Object.keys(st).forEach(k=>delete st[k]);Object.keys(lat).forEach(k=>delete lat[k]);$('#log').textContent='';draw();
+  const o={spread:+$('#spread').value,saves:+$('#saves').value,wskb:+$('#wskb').value,pdf:rnd(+$('#pdfkb').value*768)};const n=+$('#n').value;
+  $('#go').disabled=true;const t0=Date.now();log(`เริ่ม ${n} คน…`);
+  await Promise.all(Array.from({length:n},(_,i)=>student(url,i+1,o)));
+  const ok=st.submitPdf?st.submitPdf.ok:0;$('#sum').innerHTML=`<b>ส่งงานสำเร็จ ${ok}/${n} คน</b> ใช้เวลารวม ${((Date.now()-t0)/1000).toFixed(0)} วินาที ${ok===n?'· ระบบพร้อมใช้':'· มีงานส่งไม่สำเร็จ ลองลดจำนวนที่ส่งพร้อมกันหรือให้ทยอยส่ง'}`;$('#go').disabled=false};
+$('#purge').onclick=async()=>{const url=$('#url').value.trim(),pw=$('#pw').value;
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)&&!/^http:\/\/localhost/.test(url)){alert('ใส่ URL ของ Apps Script (ลงท้าย /exec) ก่อน');return}
+  if(!pw){alert('ใส่รหัสผ่านอาจารย์ก่อน');return}
+  const b=$('#purge');b.disabled=true;b.textContent='กำลังลบ… (อาจใช้ 1–2 นาที)';log('เริ่มลบข้อมูลทดสอบ…');
+  try{const t=await api(url,'tLogin',{pw},2);const r=await api(url,'tPurgeTest',{token:t.token},2);log(`ลบข้อมูลทดสอบแล้ว: ${r.removedRows} รายการในชีต/บัญชี · ${r.removedFiles??'-'} ไฟล์ใน Drive`)}
+  catch(e){const m={wrong_pw:'รหัสผ่านอาจารย์ไม่ถูกต้อง',locked:'ใส่รหัสผิดหลายครั้ง รอ 10 นาที',network:'เชื่อมต่อไม่ได้ ตรวจ URL',busy:'ระบบไม่ว่าง ลองใหม่อีกครั้ง',unknown_action:'โค้ดหลังบ้านยังเป็นรุ่นเก่า ให้ Deploy เป็น New version'}[e.message]||e.message;log('ลบไม่สำเร็จ: '+m);alert('ลบไม่สำเร็จ: '+m)}
+  finally{b.disabled=false;b.textContent='ลบข้อมูลทดสอบ'}};
+</script></body></html>
