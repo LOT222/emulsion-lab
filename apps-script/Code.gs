@@ -237,11 +237,27 @@ function flush() {
           const row = [key, d.sid, d.name, d.group, c.title || '', num_(c.score), c.tr === 'A' ? 1 : c.tr === 'B' ? 2 : '', num_(c.sA), num_(c.sB), new Date(d.at), ''];
           if (scPos[key] != null) scV[scPos[key]] = row; else { scPos[key] = scV.length; scV.push(row); }
         });
-        ix[d.sid] = Object.assign({}, d.sub, { name: d.name, sid: d.sid, group: d.group, at: d.at, pdf: '', full: d.full, ver: d.ver });
+        // รวมรายการทดลอง: การทดลองที่ส่งครั้งนี้แทนของเดิม (ใช้งานล่าสุด) การทดลองอื่นที่เคยส่งยังอยู่
+        const old = ix[d.sid] || {}, byK = {}, order = [];
+        (old.cases || []).forEach(function (c) {
+          const k = c.k || c.title; order.push(k);
+          byK[k] = Object.assign({ at: old.at, ver: old.ver, full: old.full, pdf: old.pdf || '' }, c);
+        });
+        cases.forEach(function (c) {
+          const k = c.k || c.title; if (!byK[k]) order.push(k);
+          byK[k] = Object.assign({}, c, { at: d.at, ver: d.ver, full: d.full, pdf: '' });
+        });
+        ix[d.sid] = Object.assign({}, old, d.sub, { name: d.name, sid: d.sid, group: d.group, at: d.at, pdf: '', full: d.full, ver: d.ver,
+          cases: order.map(function (k) { return byK[k]; }) });
       } else if (d.k === 'pdf') {
         pdfFix[d.sid + '|' + d.ver] = d.url;
-        if (ix[d.sid] && Number(ix[d.sid].ver) === Number(d.ver)) ix[d.sid].pdf = d.url;
-        scV.forEach(function (x) { if (String(x[1]) === d.sid) x[10] = d.url; });
+        const e = ix[d.sid], ks = {};
+        if (e) {
+          if (Number(e.ver) === Number(d.ver)) e.pdf = d.url;
+          (e.cases || []).forEach(function (c) { if (Number(c.ver) === Number(d.ver)) { c.pdf = d.url; ks[d.sid + '|' + (c.k || c.title || '')] = 1; } });
+        }
+        // ลิงก์ PDF เฉพาะการทดลองที่อยู่ในการส่งครั้งนั้น
+        scV.forEach(function (x) { if (ks[String(x[0])]) x[10] = d.url; });
       }
     });
     // pdf link ของแถวที่เพิ่งเพิ่มในรอบนี้
